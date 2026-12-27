@@ -62,6 +62,20 @@ test('native search clears its preview when no result is focused', async () => {
   assert.equal(modal.fileLeaf, undefined);
 });
 
+test('closing the preview gives focus back to the search box, closing the modal does not', async () => {
+  for (const [close, focused] of [['clearPreview', 1], ['onClose', 0]]) {
+    const h = createHarness();
+    const modal = new h.SearchOpenModal(() => {}, h.plugin, { query: 'needle' });
+    modal.searchLeaf = h.makeLeaf();
+    await modal.initFileView(new h.TFile('note.md'), undefined);
+    const input = modal.searchInput;
+    const before = input.focusCount;
+    modal[close]();
+    await h.clock.tick(10);
+    assert.equal(input.focusCount - before, focused, close);
+  }
+});
+
 test('the preview always opens in reading mode, first open and reuse alike', async () => {
   const h = createHarness();
   const modal = new h.SearchOpenModal(() => {}, h.plugin, { query: 'needle' });
@@ -71,6 +85,20 @@ test('the preview always opens in reading mode, first open and reuse alike', asy
   const { opened } = h.spawned[0].leaf;
   assert.equal(opened.length, 2);
   for (const { options } of opened) assert.equal(options.state.mode, 'preview');
+});
+
+test('holding an arrow key previews only once it is released', async () => {
+  const h = createHarness();
+  const modal = new h.SearchOpenModal(() => {}, h.plugin, { query: 'needle' });
+  let previews = 0;
+  modal.autoPreviewFocusedItem = () => { previews++; };
+  for (let i = 0; i < 10; i++) {
+    modal.debouncedAutoPreview();
+    await h.clock.tick(50);
+  }
+  assert.equal(previews, 0);
+  await h.clock.tick(150);
+  assert.equal(previews, 1);
 });
 
 test('previewing an item cancels the preview an arrow key had scheduled', async () => {
@@ -232,6 +260,7 @@ function canvasPreview(h, { showing }) {
     nodes: new Map(nodes.map((node) => [node.id, node])),
     selectOnly: (node) => selected.push(node.text),
     zoomToSelection: () => selected.push('zoomed'),
+    setReadonly(readonly) { this.readonly = readonly; },
   };
   const file = new h.TFile('board.canvas');
   const leaf = h.makeLeaf();
@@ -240,7 +269,7 @@ function canvasPreview(h, { showing }) {
   h.leafModule.nextLeaf = leaf;
   const modal = new h.SearchOpenModal(() => {}, h.plugin, { query: 'needle' });
   modal.searchLeaf = h.makeLeaf();
-  return { modal, file, selected, loaded };
+  return { modal, file, selected, loaded, canvas, leaf };
 }
 
 test('the matching canvas card is selected once the canvas has loaded, however long that takes', async () => {
@@ -252,6 +281,17 @@ test('the matching canvas card is selected once the canvas has loaded, however l
   loaded.resolve();
   await preview;
   assert.deepEqual(selected, ['second', 'zoomed']);
+});
+
+test('a previewed canvas is read-only, also when a link in the preview opens it', async () => {
+  const h = createHarness();
+  const { modal, file, loaded, canvas, leaf } = canvasPreview(h, { showing: (f) => f });
+  loaded.resolve();
+  await modal.initFileView(file, undefined);
+  assert.equal(canvas.readonly, true);
+  canvas.readonly = false; // Obsidian resets it on each load
+  await leaf.openFile(file);
+  assert.equal(canvas.readonly, true);
 });
 
 test('a canvas leaf still showing another file gets no card selected', async () => {
@@ -377,6 +417,61 @@ test('Obsidian is patched only while a search is open', async () => {
   assert.equal(untouched(), true, 'and put back as soon as it closes');
 });
 
+test('a search opened over another keeps the options changed in that one', async () => {
+  const h = createHarness();
+  patchableMethods(h);
+  const plugin = pluginIn(h);
+  plugin.state = { query: '', sortOrder: 'byRelevance' };
+  let openLink;
+  plugin.registerObsidianProtocolHandler = (_action, handler) => { openLink = handler; };
+  plugin.registerObsidianURIHandler();
+  openLink({ query: 'first' });
+  await h.clock.tick(0);
+  plugin.modal.searchLeaf.view.getState = () => ({ query: 'first', sortOrder: 'alphabetical' });
+  const next = h.makeLeaf();
+  h.leafModule.nextLeaf = next;
+  openLink({ query: 'second' });
+  await h.clock.tick(0);
+  const { state } = next.viewStates[0];
+  assert.equal(state.query, 'second');
+  assert.equal(state.sortOrder, 'alphabetical');
+  plugin.modal.close();
+});
+
+test('an error while the modal closes still puts Obsidian back and detaches the search', async () => {
+  const h = createHarness();
+  const { untouched } = patchableMethods(h);
+  const plugin = pluginIn(h);
+  const leaf = h.leafModule.nextLeaf;
+  plugin.initModal({ query: '' });
+  await h.clock.tick(0);
+  leaf.view.getState = () => { throw new Error('boom'); };
+  plugin.modal.close();
+  assert.equal(untouched(), true);
+  assert.equal(leaf.detached, true);
+  assert.equal(plugin.modal, undefined);
+  assert.equal(h.notices.length, 1, 'the user is told');
+});
+
+test('the last query is kept for 30 seconds after the latest search, not the first', async () => {
+  const h = createHarness();
+  patchableMethods(h);
+  const plugin = pluginIn(h);
+  const search = async () => {
+    h.leafModule.nextLeaf = h.makeLeaf();
+    plugin.initModal({ query: '' });
+    await h.clock.tick(0);
+    plugin.modal.close();
+  };
+  await search();
+  await h.clock.tick(20000);
+  await search();
+  await h.clock.tick(29000);
+  assert.equal(plugin.state.query, 'needle');
+  await h.clock.tick(1000);
+  assert.equal(plugin.state.query, '');
+});
+
 test('reopening a search swaps the patches instead of stacking them', async () => {
   const h = createHarness();
   const { untouched } = patchableMethods(h);
@@ -437,6 +532,26 @@ test('a previewed note is not added to the closed-tab history either', async () 
   plugin.modal.close();
   assert.deepEqual(recorded, []);
 });
+
+for (const [name, enter, entered] of [
+  ['Tab on the match already previewed moves into the preview', true, 1],
+  ['an arrow key landing on the match already previewed stays in the search box', false, 0],
+]) {
+  test(name, async () => {
+    const h = createHarness();
+    const modal = new h.SearchOpenModal(() => {}, h.plugin, { query: 'needle' });
+    modal.searchLeaf = h.makeLeaf();
+    const item = { parent: { file: new h.TFile('note.md') }, content: 'needle', matches: [[0, 6]] };
+    // Opening a file takes more promise steps than one tick runs.
+    const settle = async () => { for (let i = 0; i < 4; i++) await h.clock.tick(10); };
+    modal.previewItem(item);
+    await settle();
+    modal.previewItem(item, enter);
+    await settle();
+    const calls = h.app.workspace.activeCalls.filter(({ leaf }) => leaf === modal.fileLeaf);
+    assert.equal(calls.length, entered);
+  });
+}
 
 async function previewFinishing(h, { focusInPreview }) {
   const opened = deferred();

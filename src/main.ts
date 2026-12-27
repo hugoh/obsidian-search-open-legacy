@@ -29,8 +29,8 @@ function combine(uninstalls: Uninstall[]): Uninstall {
 }
 
 export default class SearchOpenPlugin extends Plugin {
-  settings: SearchOpenSettings;
-  private state: SearchState;
+  settings: SearchOpenSettings = sanitizeSettings(undefined);
+  private state: SearchState = this.settings.searchViewState;
   private modal: SearchOpenModal | undefined;
 
   private applySettingsUpdate = debounce(async () => {
@@ -39,11 +39,15 @@ export default class SearchOpenPlugin extends Plugin {
 
   private lastCaret: Caret | undefined;
 
-  /** "With Last State" restores the last query only for this long. */
-  private forgetQuery = debounce(() => {
-    this.state = { ...this.state, query: "" };
-    this.lastCaret = undefined;
-  }, 30000);
+  /** "With Last State" restores the last query only for this long after a search. */
+  private forgetQuery = debounce(
+    () => {
+      this.state = { ...this.state, query: "" };
+      this.lastCaret = undefined;
+    },
+    30000,
+    true,
+  );
 
   async onload() {
     await this.loadSettings();
@@ -54,7 +58,7 @@ export default class SearchOpenPlugin extends Plugin {
     this.registerObsidianCommands();
 
     this.addRibbonIcon("search-open-window", strings.ribbonSearch, () =>
-      this.initModal({ ...this.state, query: "" }),
+      this.initModal({ query: "" }),
     );
     this.addSettingTab(new SearchOpenSettingTab(this.app, this));
   }
@@ -95,8 +99,11 @@ export default class SearchOpenPlugin extends Plugin {
     this.state = { ...this.settings.searchViewState };
   }
 
-  private initModal(state: SearchState, caret?: Caret) {
+  /** Opens a search with the last state, except for what `overrides` sets. */
+  private initModal(overrides: Partial<SearchState>, caret?: Caret) {
+    // First, so that options changed in a search still open carry over.
     this.modal?.close();
+    const state: SearchState = { ...this.state, ...overrides };
 
     const modal: SearchOpenModal = new SearchOpenModal(
       (closing) => {
@@ -141,9 +148,12 @@ export default class SearchOpenPlugin extends Plugin {
           return next.apply(this, args);
         },
       pushUndoHistory(old) {
-        return function (leaf: WorkspaceLeaf, id: string, ...args: unknown[]) {
-          if (isEmbeddedLeaf(leaf)) return;
-          return old.call(this, leaf, id, ...args);
+        return function (
+          this: Workspace,
+          ...args: Parameters<Workspace["pushUndoHistory"]>
+        ) {
+          if (isEmbeddedLeaf(args[0])) return;
+          return old.apply(this, args);
         };
       },
     });
@@ -205,7 +215,7 @@ export default class SearchOpenPlugin extends Plugin {
      * Handles obsidian://fs?query=... by opening the search modal.
      */
     this.registerObsidianProtocolHandler("fs", (path: ObsidianProtocolData) => {
-      this.initModal({ ...this.state, query: path.query || "" });
+      this.initModal({ query: path.query || "" });
     });
   }
 
@@ -213,13 +223,13 @@ export default class SearchOpenPlugin extends Plugin {
     this.addCommand({
       id: "search-obsidian-globally",
       name: strings.cmdSearchGlobally,
-      callback: () => this.initModal({ ...this.state, query: "" }),
+      callback: () => this.initModal({ query: "" }),
     });
 
     this.addCommand({
       id: "search-obsidian-globally-state",
       name: strings.cmdSearchGloballyState,
-      callback: () => this.initModal(this.state, this.lastCaret),
+      callback: () => this.initModal({}, this.lastCaret),
     });
   }
 

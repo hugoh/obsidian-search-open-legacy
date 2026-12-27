@@ -12,7 +12,21 @@ interface CanvasLeafView {
     data: { nodes?: CanvasNode[] };
     nodes: Map<string, CanvasNode>;
     selectOnly(node: CanvasNode): void;
+    setReadonly(readonly: boolean): void;
     zoomToSelection(): void;
+  };
+}
+
+/**
+ * Locks every canvas this leaf opens, links followed in the preview included:
+ * a canvas has no reading mode, so Backspace would delete the selected card.
+ * Obsidian resets the lock on each load, and does not save it for the file.
+ */
+export function keepCanvasReadOnly(leaf: WorkspaceLeaf) {
+  const openFile = leaf.openFile.bind(leaf);
+  leaf.openFile = async (...args) => {
+    await openFile(...args);
+    (leaf.view as CanvasLeafView).canvas?.setReadonly(true);
   };
 }
 

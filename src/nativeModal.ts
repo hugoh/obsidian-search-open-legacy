@@ -10,7 +10,7 @@ import {
   TFile,
   type WorkspaceLeaf,
 } from "obsidian";
-import { selectMatchedCard } from "./canvasSelection";
+import { keepCanvasReadOnly, selectMatchedCard } from "./canvasSelection";
 import { strings } from "./i18n";
 import { LatestQueue } from "./latestQueue";
 import { EmbeddedView } from "./leafView";
@@ -28,6 +28,16 @@ function focusWithoutSuggestions(inputEl: HTMLInputElement) {
   inputEl.addEventListener("focus", swallow, { capture: true });
   inputEl.focus();
   inputEl.removeEventListener("focus", swallow, { capture: true });
+}
+
+/** The result a click landed on, unless it hit one of the row's own buttons. */
+function clickedRow(e: MouseEvent): Element | undefined {
+  const hit = (e.target as Element | null)?.closest(
+    ".tree-item-icon, .search-result-hover-button, .search-result-file-match, .tree-item",
+  );
+  return hit?.matches(".search-result-file-match, .tree-item")
+    ? hit
+    : undefined;
 }
 
 /** Where the cursor and selection sat in the search box. */
@@ -49,10 +59,11 @@ export interface PreviewState extends Record<string, unknown> {
 
 export class SearchOpenModal extends Modal {
   private readonly plugin: SearchOpenPlugin;
-  private searchEmbeddedView: EmbeddedView;
+  private searchEmbeddedView: EmbeddedView | undefined;
   private fileEmbeddedView: EmbeddedView | undefined;
 
-  private searchLeaf: WorkspaceLeaf;
+  /** Set by `build`, before anything but `onClose` can use it. */
+  private searchLeaf!: WorkspaceLeaf;
   private fileLeaf: WorkspaceLeaf | undefined;
 
   private cb: (closing?: ClosingState) => void;
@@ -64,28 +75,25 @@ export class SearchOpenModal extends Modal {
   private readonly previewedPaths = new Set<string>();
   private stateApplied = false;
 
-  private searchCtnEl: HTMLElement;
-  private fileEl: HTMLElement;
+  private searchCtnEl!: HTMLElement;
+  private fileEl: HTMLElement | undefined;
 
   private closed = false;
   private readonly previews = new LatestQueue();
 
-  private debouncedAutoPreview = debounce(() => {
-    this.autoPreviewFocusedItem();
-  }, 150);
+  /** Restarts on every move, so holding an arrow key previews only the last row. */
+  private debouncedAutoPreview = debounce(
+    () => {
+      this.autoPreviewFocusedItem();
+    },
+    150,
+    true,
+  );
 
   /** Typing invalidates whatever preview is showing or pending. */
   private readonly clearPreviewOnInput = () => {
     this.debouncedAutoPreview.cancel();
-    const hadPreview = Boolean(this.fileLeaf);
     this.clearPreview();
-    // Detaching the preview leaf makes Obsidian drop focus to the page, which
-    // would swallow the rest of what the user is typing.
-    if (hadPreview) {
-      window.setTimeout(() => {
-        if (!this.closed) this.focusSearchInput();
-      }, 0);
-    }
   };
 
   constructor(
@@ -168,19 +176,29 @@ export class SearchOpenModal extends Modal {
 
   onClose() {
     this.closed = true;
-    this.debouncedAutoPreview.cancel();
-    const inputEl = this.searchInput;
-    inputEl?.removeEventListener("input", this.clearPreviewOnInput);
-    this.clearPreview();
-    const { contentEl } = this;
-
-    const closing = this.stateApplied ? this.closingState() : undefined;
-
-    this.searchLeaf?.detach();
-    this.fileLeaf?.detach();
-    this.searchEmbeddedView?.unload();
-    this.fileEmbeddedView?.unload();
-    contentEl.empty();
+    let closing: ClosingState | undefined;
+    for (const step of [
+      () => this.debouncedAutoPreview.cancel(),
+      () =>
+        this.searchInput?.removeEventListener(
+          "input",
+          this.clearPreviewOnInput,
+        ),
+      () => this.clearPreview(),
+      () => {
+        if (this.stateApplied) closing = this.closingState();
+      },
+      () => this.searchLeaf?.detach(),
+      () => this.searchEmbeddedView?.unload(),
+      () => this.contentEl.empty(),
+    ]) {
+      // One failing must not keep the rest, or the callback, from running.
+      try {
+        step();
+      } catch (error) {
+        this.reportFailure(error);
+      }
+    }
 
     // Last, because the callback removes the patches the detaching relies on.
     this.cb(closing);
@@ -324,7 +342,7 @@ export class SearchOpenModal extends Modal {
         return false;
       }
       const focused = this.searchView.dom.focusedItem;
-      if (focused) this.previewItem(focused);
+      if (focused) this.previewItem(focused, true);
       return false;
     });
     on(["Ctrl"], "g", () => {
@@ -405,8 +423,11 @@ export class SearchOpenModal extends Modal {
     this.previewItem(item);
   }
 
-  /** Preview the file behind a result row, jumping to the match for match rows. */
-  private previewItem(item: SearchResultItem) {
+  /**
+   * Preview the file behind a result row, jumping to the match for match rows.
+   * `enterIfShown` moves into the preview if it already shows that match.
+   */
+  private previewItem(item: SearchResultItem, enterIfShown = false) {
     this.debouncedAutoPreview.cancel();
     const matchFile = item.parent?.file;
     const file = matchFile instanceof TFile ? matchFile : item.file;
@@ -415,40 +436,38 @@ export class SearchOpenModal extends Modal {
       matchFile instanceof TFile
         ? { match: { content: item.content, matches: item.matches } }
         : undefined;
-    void this.initFileView(file, state);
+    void this.initFileView(file, state, enterIfShown);
   }
 
   private initContent() {
     const { contentEl } = this;
+    // While a preview is open, a click on a result only previews it. Obsidian's
+    // own handler would open the file, in the user's tab if it picks that one;
+    // it skips a click that is already prevented, so get there first.
+    this.searchCtnEl.addEventListener(
+      "click",
+      (e) => {
+        if (this.fileLeaf && !e.altKey && clickedRow(e)) e.preventDefault();
+      },
+      { capture: true },
+    );
     contentEl.onclick = (e) => {
-      const resultElement = contentEl.getElementsByClassName(
-        "search-results-children",
-      )[0];
-      if (!resultElement || resultElement.children.length < 2) return;
-
-      const target = e.target as HTMLElement | null;
+      const row = clickedRow(e);
+      if (!row || !this.searchCtnEl.contains(row)) return;
 
       // Without a preview, or with Alt held, clicking a result opens it.
       if (e.altKey || !this.fileLeaf) {
-        const hit = target?.closest(
-          ".tree-item-icon, .search-result-hover-button, .tree-item",
-        );
-        if (hit?.matches(".tree-item-icon, .search-result-hover-button")) {
-          return;
-        }
-        if (hit) this.close();
+        this.close();
         return;
       }
 
       // Otherwise it previews the clicked result.
-      if (!target || !this.searchCtnEl.contains(target)) return;
-      const row = target.closest(".tree-item");
-      if (!row) return;
-      const view = this.searchLeaf.view as SearchView;
-      for (const [file, item] of view.dom.resultDomLookup) {
-        if (item.el !== row) continue;
-        view.dom.setFocusedItem(item);
-        void this.initFileView(file, undefined);
+      const { dom } = this.searchView;
+      for (const item of dom.resultDomLookup.values()) {
+        if (!item.el.contains(row)) continue;
+        const match = item.vChildren?.children.find(({ el }) => el === row);
+        dom.setFocusedItem(match ?? item);
+        this.previewItem(match ?? item);
         this.focusSearchInput();
         break;
       }
@@ -456,6 +475,13 @@ export class SearchOpenModal extends Modal {
   }
 
   private clearPreview() {
+    // Detaching the preview leaf makes Obsidian drop focus to the page, which
+    // would swallow whatever the user types next.
+    if (this.fileLeaf) {
+      window.setTimeout(() => {
+        if (!this.closed) this.focusSearchInput();
+      }, 0);
+    }
     this.previews.invalidate();
     this.stopMarkingMatch();
     this.fileState = undefined;
@@ -473,13 +499,17 @@ export class SearchOpenModal extends Modal {
     return this.previewedPaths.has(file.path);
   }
 
-  private async initFileView(file: TFile, state: PreviewState | undefined) {
+  private async initFileView(
+    file: TFile,
+    state: PreviewState | undefined,
+    enterIfShown = false,
+  ) {
     if (this.closed) return;
     this.previewedPaths.add(file.path);
     try {
       await this.previews.run(async (isCurrent) => {
         if (this.closed) return;
-        await this.renderFileView(file, state, isCurrent);
+        await this.renderFileView(file, state, enterIfShown, isCurrent);
       });
     } catch (error) {
       this.reportFailure(error);
@@ -512,6 +542,7 @@ export class SearchOpenModal extends Modal {
   private async renderFileView(
     file: TFile,
     state: PreviewState | undefined,
+    enterIfShown: boolean,
     isCurrent: () => boolean,
   ) {
     if (this.fileLeaf) {
@@ -520,6 +551,7 @@ export class SearchOpenModal extends Modal {
       this.markPreviewMatch(state);
 
       if (
+        enterIfShown &&
         this.fileState?.match?.matches?.[0] === state?.match?.matches?.[0] &&
         state &&
         this.fileState
@@ -559,6 +591,7 @@ export class SearchOpenModal extends Modal {
 
     this.fileEmbeddedView = new EmbeddedView(this.fileEl, this.plugin);
     this.fileLeaf = this.fileEmbeddedView.leaf;
+    keepCanvasReadOnly(this.fileLeaf);
 
     await this.openReadOnly(this.fileLeaf, file, state);
     if (this.closed || !isCurrent()) return;

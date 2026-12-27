@@ -9,19 +9,37 @@ interface HighlightRegistry {
   delete(name: string): unknown;
 }
 
-/** The distinct, lower-cased text a result row matched. */
+/** The distinct text a result row matched, ignoring case. */
 export function matchedTerms(match: PreviewState["match"]): string[] {
   const { content, matches } = match ?? {};
   if (!content || !matches) return [];
-  const terms = new Set<string>();
+  const terms = new Map<string, string>();
   for (const offsets of matches) {
     if (!Array.isArray(offsets)) continue;
     const [start, end] = offsets as unknown[];
     if (typeof start !== "number" || typeof end !== "number") continue;
-    const term = content.slice(start, end).toLowerCase();
-    if (term.trim()) terms.add(term);
+    const term = content.slice(start, end);
+    const key = term.toLowerCase();
+    if (term.trim() && !terms.has(key)) terms.set(key, term);
   }
-  return [...terms];
+  return [...terms.values()];
+}
+
+/**
+ * Where `terms` occur in `text`, whatever their case. Searching a lower-cased
+ * copy would not do: some letters, such as İ, get longer and shift the rest.
+ */
+export function findTerms(
+  text: string,
+  terms: string[],
+): [start: number, end: number][] {
+  return terms.flatMap((term) => {
+    const literal = term.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
+    return Array.from(
+      text.matchAll(new RegExp(literal, "giu")),
+      (found): [number, number] => [found.index, found.index + found[0].length],
+    );
+  });
 }
 
 function rangesFor(block: Element, terms: string[]): Range[] {
@@ -29,18 +47,11 @@ function rangesFor(block: Element, terms: string[]): Range[] {
   const ranges: Range[] = [];
   const walker = doc.createTreeWalker(block, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const text = (node as Text).data.toLowerCase();
-    for (const term of terms) {
-      for (
-        let at = text.indexOf(term);
-        at !== -1;
-        at = text.indexOf(term, at + term.length)
-      ) {
-        const range = doc.createRange();
-        range.setStart(node, at);
-        range.setEnd(node, at + term.length);
-        ranges.push(range);
-      }
+    for (const [start, end] of findTerms((node as Text).data, terms)) {
+      const range = doc.createRange();
+      range.setStart(node, start);
+      range.setEnd(node, end);
+      ranges.push(range);
     }
   }
   return ranges;

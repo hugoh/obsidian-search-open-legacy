@@ -127,7 +127,7 @@ All sources are GPL-3.0; see `LICENSE` and `NOTICE`.
 | The first settings change was silently dropped, and one made just before quitting was lost | A startup hack skipped the first debounced save; the debounced save was never flushed on unload | Every real change persists; `onunload` closes the modal, then flushes the save and cancels the pending timers | e2e, `search-open-regressions.test.cjs` |
 | Text typed right after opening the search could be overwritten | The delayed state re-apply ignored the input | It only re-applies while the input is untouched | `tests/`, e2e |
 | The last search text was written to `data.json` in plaintext | The whole view state was saved | The query is never persisted or restored | `settings.test.ts`, e2e |
-| Release builds were not reproducible or hardened, and releases left out `styles.css` | An old workflow ran `npm install`, used mutable action tags and uploaded only some files | bun with a frozen lockfile, SHA-pinned actions, release-please, attested `main.js`, `manifest.json` and `styles.css`, the full test run before publishing | CI, `release.test.ts` |
+| Release builds were not reproducible or hardened, and releases left out `styles.css` | An old workflow ran `npm install`, used mutable action tags and uploaded only some files | bun with a frozen lockfile, SHA-pinned actions, attested `main.js`, `manifest.json` and `styles.css`, the full test run before publishing | CI, `release.test.ts` |
 | Lint backlog (446 `eslint-plugin-obsidianmd` problems) and the community scorecard findings that lint missed | Obsidian internals reached through `any`; `:has()` and `!important` in CSS; licence text; advisories | Internals are typed, patches go through `monkey-around`, `LICENSE` is the unmodified GPL, overrides for two advisories; `eslint --max-warnings 0 .` passes | `bun run lint`, `tests/scorecard.test.cjs`, `bun audit` |
 
 Fixes made after the plugin was narrowed:
@@ -212,6 +212,33 @@ Fixes made after the plugin was narrowed:
   as in any text field (e2e). The
   operator suggestion menu now gets its keys before the result navigation (e2e,
   `keys.e2e.ts`).
+- A canvas has no reading mode, so its preview was a live editor with the matched card
+  selected, and Backspace there deleted the card from the file. The preview leaf now
+  locks every canvas it opens (node test, e2e).
+- With a preview open, Obsidian's own click handler still opened the clicked result. It
+  only landed in the preview when that was the active leaf and showed Markdown;
+  otherwise it replaced the note in the user's tab, behind the modal. Those clicks are
+  now prevented before Obsidian sees them, and the collapse arrow no longer counts as a
+  click on its file (e2e).
+- Previewing the match already shown moved focus into the preview, meant for a second
+  Tab, but an arrow key that stayed on (or came back to) that match did it too. Only Tab
+  does now (node tests, e2e).
+- Shift+Tab closed the preview but left focus on the page, so typing went nowhere.
+  Whatever clears the preview now refocuses the search box (node test, e2e).
+- Obsidian's `debounce` does not restart its timer on a new call unless told to, so the
+  last query could be forgotten seconds after a second search, and a held arrow key
+  opened a preview every 150 ms. Both now restart, and the test stand-in for `debounce`,
+  which always restarted, behaves like Obsidian's (node tests).
+- Clicking a match line previewed its file from the top with nothing marked, because
+  only file rows were looked up. It now previews that match (e2e).
+- The match was looked for in a lower-cased copy of the text, and a letter that gets
+  longer in lower case (İ) shifted the mark or threw an error. It is now searched for in
+  the text itself, ignoring case (unit tests).
+- An `obsidian://fs` link opened over a search still open brought back the options from
+  before that search, and saved them. The open search is now closed, and its options
+  kept, before the new one takes its state (node test).
+- An error while the modal closed skipped the rest of the clean-up and left Obsidian
+  patched. Each step now runs whatever happens to the others (node test).
 
 ## Tooling decisions
 
@@ -255,8 +282,8 @@ None recorded. The regex-denial-of-service risk belonged to the removed regex fi
   handler); the README advises against running them together.
 - Settings are stored per plugin id, so users start fresh, including anyone who
   installed `floating-search-next` or `pane-search`; there is no automatic import.
-- Versions started at 0.1.0 (the first release was forced with `release-as`, which
-  has since been removed from `release-please-config.json`). While below 1.0,
-  `bump-minor-pre-major` keeps breaking changes in the 0.x line.
+- Versions started at 0.1.0 (the first release was forced with release-please's
+  `release-as`). release-please has since been replaced by the release jobs in
+  `.github/workflows/ci.yml`, described in `CONTRIBUTING.md`.
 - Differences from upstream 4.3.0 that users should know about: minimum Obsidian 1.15.1,
   the removal of most features (see the table above), and the new plugin id.
