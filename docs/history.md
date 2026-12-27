@@ -127,7 +127,7 @@ All sources are GPL-3.0; see `LICENSE` and `NOTICE`.
 | The first settings change was silently dropped, and one made just before quitting was lost | A startup hack skipped the first debounced save; the debounced save was never flushed on unload | Every real change persists; `onunload` closes the modal, then flushes the save and cancels the pending timers | e2e, `search-open-regressions.test.cjs` |
 | Text typed right after opening the search could be overwritten | The delayed state re-apply ignored the input | It only re-applies while the input is untouched | `tests/`, e2e |
 | The last search text was written to `data.json` in plaintext | The whole view state was saved | The query is never persisted or restored | `settings.test.ts`, e2e |
-| Release builds were not reproducible or hardened, and releases left out `styles.css` | An old workflow ran `npm install`, used mutable action tags and uploaded only some files | bun with a frozen lockfile, SHA-pinned actions, release-please, attested `main.js`, `manifest.json` and `styles.css`, the full test run before publishing | CI, `release.test.ts` |
+| Release builds were not reproducible or hardened, and releases left out `styles.css` | An old workflow ran `npm install`, used mutable action tags and uploaded only some files | bun with a frozen lockfile, SHA-pinned actions, attested `main.js`, `manifest.json` and `styles.css`, the full test run before publishing | CI, `release.test.ts` |
 | Lint backlog (446 `eslint-plugin-obsidianmd` problems) and the community scorecard findings that lint missed | Obsidian internals reached through `any`; `:has()` and `!important` in CSS; licence text; advisories | Internals are typed, patches go through `monkey-around`, `LICENSE` is the unmodified GPL, overrides for two advisories; `eslint --max-warnings 0 .` passes | `bun run lint`, `tests/scorecard.test.cjs`, `bun audit` |
 
 Fixes made after the plugin was narrowed:
@@ -282,8 +282,8 @@ None recorded. The regex-denial-of-service risk belonged to the removed regex fi
   handler); the README advises against running them together.
 - Settings are stored per plugin id, so users start fresh, including anyone who
   installed `floating-search-next` or `pane-search`; there is no automatic import.
-- Versions started at 0.1.0 (the first release was forced with `release-as`, which
-  has since been removed from `release-please-config.json`). While below 1.0,
-  `bump-minor-pre-major` keeps breaking changes in the 0.x line.
+- Versions started at 0.1.0 (the first release was forced with release-please's
+  `release-as`). release-please has since been replaced by the release jobs in
+  `.github/workflows/ci.yml`, described in `CONTRIBUTING.md`.
 - Differences from upstream 4.3.0 that users should know about: minimum Obsidian 1.15.1,
   the removal of most features (see the table above), and the new plugin id.
