@@ -62,6 +62,20 @@ test('native search clears its preview when no result is focused', async () => {
   assert.equal(modal.fileLeaf, undefined);
 });
 
+test('closing the preview gives focus back to the search box, closing the modal does not', async () => {
+  for (const [close, focused] of [['clearPreview', 1], ['onClose', 0]]) {
+    const h = createHarness();
+    const modal = new h.SearchOpenModal(() => {}, h.plugin, { query: 'needle' });
+    modal.searchLeaf = h.makeLeaf();
+    await modal.initFileView(new h.TFile('note.md'), undefined);
+    const input = modal.searchInput;
+    const before = input.focusCount;
+    modal[close]();
+    await h.clock.tick(10);
+    assert.equal(input.focusCount - before, focused, close);
+  }
+});
+
 test('the preview always opens in reading mode, first open and reuse alike', async () => {
   const h = createHarness();
   const modal = new h.SearchOpenModal(() => {}, h.plugin, { query: 'needle' });

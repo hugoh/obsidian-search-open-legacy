@@ -223,6 +223,8 @@ Fixes made after the plugin was narrowed:
 - Previewing the match already shown moved focus into the preview, meant for a second
   Tab, but an arrow key that stayed on (or came back to) that match did it too. Only Tab
   does now (node tests, e2e).
+- Shift+Tab closed the preview but left focus on the page, so typing went nowhere.
+  Whatever clears the preview now refocuses the search box (node test, e2e).
 
 ## Tooling decisions
 

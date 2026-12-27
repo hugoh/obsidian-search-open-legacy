@@ -87,15 +87,7 @@ export class SearchOpenModal extends Modal {
   /** Typing invalidates whatever preview is showing or pending. */
   private readonly clearPreviewOnInput = () => {
     this.debouncedAutoPreview.cancel();
-    const hadPreview = Boolean(this.fileLeaf);
     this.clearPreview();
-    // Detaching the preview leaf makes Obsidian drop focus to the page, which
-    // would swallow the rest of what the user is typing.
-    if (hadPreview) {
-      window.setTimeout(() => {
-        if (!this.closed) this.focusSearchInput();
-      }, 0);
-    }
   };
 
   constructor(
@@ -466,6 +458,13 @@ export class SearchOpenModal extends Modal {
   }
 
   private clearPreview() {
+    // Detaching the preview leaf makes Obsidian drop focus to the page, which
+    // would swallow whatever the user types next.
+    if (this.fileLeaf) {
+      window.setTimeout(() => {
+        if (!this.closed) this.focusSearchInput();
+      }, 0);
+    }
     this.previews.invalidate();
     this.stopMarkingMatch();
     this.fileState = undefined;
