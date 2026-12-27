@@ -213,6 +213,25 @@ describe("Search & Open keys", () => {
     expect(await focused()).toEqual(before);
   });
 
+  it("stays in the search box when an arrow key has nowhere left to go", async () => {
+    // One match in one file, so the second Down is on the last row.
+    await searchFor("tropical");
+    await waitForResults();
+    await browser.keys(["ArrowDown"]);
+    await settled({ kind: "file" });
+    await browser.keys(["ArrowDown"]);
+    await settled({ kind: "match" });
+    await previewOpen();
+    await browser.pause(500);
+    await browser.keys(["ArrowDown"]);
+    await browser.pause(500);
+    expect(await inputHasFocus()).toBe(true);
+    await browser.keys(["Tab"]);
+    await browser.waitUntil(focusInPreview, {
+      timeoutMsg: "Tab did not move into the preview",
+    });
+  });
+
   it("does nothing on Ctrl+G without a preview", async () => {
     await results();
     await pressInSearchInput({ key: "g", ctrlKey: true });

@@ -334,7 +334,7 @@ export class SearchOpenModal extends Modal {
         return false;
       }
       const focused = this.searchView.dom.focusedItem;
-      if (focused) this.previewItem(focused);
+      if (focused) this.previewItem(focused, true);
       return false;
     });
     on(["Ctrl"], "g", () => {
@@ -415,8 +415,11 @@ export class SearchOpenModal extends Modal {
     this.previewItem(item);
   }
 
-  /** Preview the file behind a result row, jumping to the match for match rows. */
-  private previewItem(item: SearchResultItem) {
+  /**
+   * Preview the file behind a result row, jumping to the match for match rows.
+   * `enterIfShown` moves into the preview if it already shows that match.
+   */
+  private previewItem(item: SearchResultItem, enterIfShown = false) {
     this.debouncedAutoPreview.cancel();
     const matchFile = item.parent?.file;
     const file = matchFile instanceof TFile ? matchFile : item.file;
@@ -425,7 +428,7 @@ export class SearchOpenModal extends Modal {
       matchFile instanceof TFile
         ? { match: { content: item.content, matches: item.matches } }
         : undefined;
-    void this.initFileView(file, state);
+    void this.initFileView(file, state, enterIfShown);
   }
 
   private initContent() {
@@ -480,13 +483,17 @@ export class SearchOpenModal extends Modal {
     return this.previewedPaths.has(file.path);
   }
 
-  private async initFileView(file: TFile, state: PreviewState | undefined) {
+  private async initFileView(
+    file: TFile,
+    state: PreviewState | undefined,
+    enterIfShown = false,
+  ) {
     if (this.closed) return;
     this.previewedPaths.add(file.path);
     try {
       await this.previews.run(async (isCurrent) => {
         if (this.closed) return;
-        await this.renderFileView(file, state, isCurrent);
+        await this.renderFileView(file, state, enterIfShown, isCurrent);
       });
     } catch (error) {
       this.reportFailure(error);
@@ -519,6 +526,7 @@ export class SearchOpenModal extends Modal {
   private async renderFileView(
     file: TFile,
     state: PreviewState | undefined,
+    enterIfShown: boolean,
     isCurrent: () => boolean,
   ) {
     if (this.fileLeaf) {
@@ -527,6 +535,7 @@ export class SearchOpenModal extends Modal {
       this.markPreviewMatch(state);
 
       if (
+        enterIfShown &&
         this.fileState?.match?.matches?.[0] === state?.match?.matches?.[0] &&
         state &&
         this.fileState

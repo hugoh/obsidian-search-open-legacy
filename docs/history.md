@@ -220,6 +220,9 @@ Fixes made after the plugin was narrowed:
   otherwise it replaced the note in the user's tab, behind the modal. Those clicks are
   now prevented before Obsidian sees them, and the collapse arrow no longer counts as a
   click on its file (e2e).
+- Previewing the match already shown moved focus into the preview, meant for a second
+  Tab, but an arrow key that stayed on (or came back to) that match did it too. Only Tab
+  does now (node tests, e2e).
 
 ## Tooling decisions
 

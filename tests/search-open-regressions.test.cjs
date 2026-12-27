@@ -450,6 +450,26 @@ test('a previewed note is not added to the closed-tab history either', async () 
   assert.deepEqual(recorded, []);
 });
 
+for (const [name, enter, entered] of [
+  ['Tab on the match already previewed moves into the preview', true, 1],
+  ['an arrow key landing on the match already previewed stays in the search box', false, 0],
+]) {
+  test(name, async () => {
+    const h = createHarness();
+    const modal = new h.SearchOpenModal(() => {}, h.plugin, { query: 'needle' });
+    modal.searchLeaf = h.makeLeaf();
+    const item = { parent: { file: new h.TFile('note.md') }, content: 'needle', matches: [[0, 6]] };
+    // Opening a file takes more promise steps than one tick runs.
+    const settle = async () => { for (let i = 0; i < 4; i++) await h.clock.tick(10); };
+    modal.previewItem(item);
+    await settle();
+    modal.previewItem(item, enter);
+    await settle();
+    const calls = h.app.workspace.activeCalls.filter(({ leaf }) => leaf === modal.fileLeaf);
+    assert.equal(calls.length, entered);
+  });
+}
+
 async function previewFinishing(h, { focusInPreview }) {
   const opened = deferred();
   const leaf = h.makeLeaf();
