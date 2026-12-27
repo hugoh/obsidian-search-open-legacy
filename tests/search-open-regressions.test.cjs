@@ -232,6 +232,7 @@ function canvasPreview(h, { showing }) {
     nodes: new Map(nodes.map((node) => [node.id, node])),
     selectOnly: (node) => selected.push(node.text),
     zoomToSelection: () => selected.push('zoomed'),
+    setReadonly(readonly) { this.readonly = readonly; },
   };
   const file = new h.TFile('board.canvas');
   const leaf = h.makeLeaf();
@@ -240,7 +241,7 @@ function canvasPreview(h, { showing }) {
   h.leafModule.nextLeaf = leaf;
   const modal = new h.SearchOpenModal(() => {}, h.plugin, { query: 'needle' });
   modal.searchLeaf = h.makeLeaf();
-  return { modal, file, selected, loaded };
+  return { modal, file, selected, loaded, canvas, leaf };
 }
 
 test('the matching canvas card is selected once the canvas has loaded, however long that takes', async () => {
@@ -252,6 +253,17 @@ test('the matching canvas card is selected once the canvas has loaded, however l
   loaded.resolve();
   await preview;
   assert.deepEqual(selected, ['second', 'zoomed']);
+});
+
+test('a previewed canvas is read-only, also when a link in the preview opens it', async () => {
+  const h = createHarness();
+  const { modal, file, loaded, canvas, leaf } = canvasPreview(h, { showing: (f) => f });
+  loaded.resolve();
+  await modal.initFileView(file, undefined);
+  assert.equal(canvas.readonly, true);
+  canvas.readonly = false; // Obsidian resets it on each load
+  await leaf.openFile(file);
+  assert.equal(canvas.readonly, true);
 });
 
 test('a canvas leaf still showing another file gets no card selected', async () => {

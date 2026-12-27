@@ -212,6 +212,9 @@ Fixes made after the plugin was narrowed:
   as in any text field (e2e). The
   operator suggestion menu now gets its keys before the result navigation (e2e,
   `keys.e2e.ts`).
+- A canvas has no reading mode, so its preview was a live editor with the matched card
+  selected, and Backspace there deleted the card from the file. The preview leaf now
+  locks every canvas it opens (node test, e2e).
 
 ## Tooling decisions
 

@@ -434,6 +434,47 @@ describe("Search & Open modal", () => {
     }
   });
 
+  it("cannot delete a card from the canvas being previewed", async () => {
+    const cards = () =>
+      browser.executeObsidian(
+        async ({ app }) =>
+          (
+            JSON.parse(await app.vault.adapter.read("Cards.canvas")) as {
+              nodes: unknown[];
+            }
+          ).nodes.length,
+      );
+    const before = await cards();
+    await searchFor("zebramarker");
+    await waitForResults();
+    await browser.keys(["ArrowDown"]);
+    await browser.keys(["ArrowDown"]);
+    await browser.waitUntil(
+      () =>
+        browser.executeObsidian(
+          ({ app }, id) =>
+            app.plugins.plugins[id].modal.fileLeaf?.view.canvas?.selection
+              .size === 1,
+          PLUGIN_ID,
+        ),
+      { timeoutMsg: "the matching card was never selected" },
+    );
+    await browser.waitUntil(
+      async () => {
+        await browser.keys(["Tab"]);
+        await browser.pause(100);
+        return browser.execute(() =>
+          Boolean(document.activeElement?.matches(".canvas-wrapper")),
+        );
+      },
+      { timeoutMsg: "Tab did not move into the canvas" },
+    );
+    await browser.keys(["Backspace"]);
+    // Longer than Obsidian waits before it saves a changed canvas.
+    await browser.pause(2500);
+    expect(await cards()).toBe(before);
+  });
+
   describe("when Obsidian fails", () => {
     // Makes one Obsidian call reject for leaves inside the modal, and undoes it.
     async function failInModal(method: "openFile" | "setViewState") {

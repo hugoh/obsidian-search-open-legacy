@@ -10,7 +10,7 @@ import {
   TFile,
   type WorkspaceLeaf,
 } from "obsidian";
-import { selectMatchedCard } from "./canvasSelection";
+import { keepCanvasReadOnly, selectMatchedCard } from "./canvasSelection";
 import { strings } from "./i18n";
 import { LatestQueue } from "./latestQueue";
 import { EmbeddedView } from "./leafView";
@@ -559,6 +559,7 @@ export class SearchOpenModal extends Modal {
 
     this.fileEmbeddedView = new EmbeddedView(this.fileEl, this.plugin);
     this.fileLeaf = this.fileEmbeddedView.leaf;
+    keepCanvasReadOnly(this.fileLeaf);
 
     await this.openReadOnly(this.fileLeaf, file, state);
     if (this.closed || !isCurrent()) return;
