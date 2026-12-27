@@ -417,6 +417,27 @@ test('Obsidian is patched only while a search is open', async () => {
   assert.equal(untouched(), true, 'and put back as soon as it closes');
 });
 
+test('a search opened over another keeps the options changed in that one', async () => {
+  const h = createHarness();
+  patchableMethods(h);
+  const plugin = pluginIn(h);
+  plugin.state = { query: '', sortOrder: 'byRelevance' };
+  let openLink;
+  plugin.registerObsidianProtocolHandler = (_action, handler) => { openLink = handler; };
+  plugin.registerObsidianURIHandler();
+  openLink({ query: 'first' });
+  await h.clock.tick(0);
+  plugin.modal.searchLeaf.view.getState = () => ({ query: 'first', sortOrder: 'alphabetical' });
+  const next = h.makeLeaf();
+  h.leafModule.nextLeaf = next;
+  openLink({ query: 'second' });
+  await h.clock.tick(0);
+  const { state } = next.viewStates[0];
+  assert.equal(state.query, 'second');
+  assert.equal(state.sortOrder, 'alphabetical');
+  plugin.modal.close();
+});
+
 test('the last query is kept for 30 seconds after the latest search, not the first', async () => {
   const h = createHarness();
   patchableMethods(h);

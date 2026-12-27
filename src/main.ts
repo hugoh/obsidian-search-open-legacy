@@ -58,7 +58,7 @@ export default class SearchOpenPlugin extends Plugin {
     this.registerObsidianCommands();
 
     this.addRibbonIcon("search-open-window", strings.ribbonSearch, () =>
-      this.initModal({ ...this.state, query: "" }),
+      this.initModal({ query: "" }),
     );
     this.addSettingTab(new SearchOpenSettingTab(this.app, this));
   }
@@ -99,8 +99,11 @@ export default class SearchOpenPlugin extends Plugin {
     this.state = { ...this.settings.searchViewState };
   }
 
-  private initModal(state: SearchState, caret?: Caret) {
+  /** Opens a search with the last state, except for what `overrides` sets. */
+  private initModal(overrides: Partial<SearchState>, caret?: Caret) {
+    // First, so that options changed in a search still open carry over.
     this.modal?.close();
+    const state: SearchState = { ...this.state, ...overrides };
 
     const modal: SearchOpenModal = new SearchOpenModal(
       (closing) => {
@@ -209,7 +212,7 @@ export default class SearchOpenPlugin extends Plugin {
      * Handles obsidian://fs?query=... by opening the search modal.
      */
     this.registerObsidianProtocolHandler("fs", (path: ObsidianProtocolData) => {
-      this.initModal({ ...this.state, query: path.query || "" });
+      this.initModal({ query: path.query || "" });
     });
   }
 
@@ -217,13 +220,13 @@ export default class SearchOpenPlugin extends Plugin {
     this.addCommand({
       id: "search-obsidian-globally",
       name: strings.cmdSearchGlobally,
-      callback: () => this.initModal({ ...this.state, query: "" }),
+      callback: () => this.initModal({ query: "" }),
     });
 
     this.addCommand({
       id: "search-obsidian-globally-state",
       name: strings.cmdSearchGloballyState,
-      callback: () => this.initModal(this.state, this.lastCaret),
+      callback: () => this.initModal({}, this.lastCaret),
     });
   }
 
