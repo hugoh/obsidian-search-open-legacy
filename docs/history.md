@@ -237,6 +237,8 @@ Fixes made after the plugin was narrowed:
 - An `obsidian://fs` link opened over a search still open brought back the options from
   before that search, and saved them. The open search is now closed, and its options
   kept, before the new one takes its state (node test).
+- An error while the modal closed skipped the rest of the clean-up and left Obsidian
+  patched. Each step now runs whatever happens to the others (node test).
 
 ## Tooling decisions
 

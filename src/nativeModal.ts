@@ -175,19 +175,29 @@ export class SearchOpenModal extends Modal {
 
   onClose() {
     this.closed = true;
-    this.debouncedAutoPreview.cancel();
-    const inputEl = this.searchInput;
-    inputEl?.removeEventListener("input", this.clearPreviewOnInput);
-    this.clearPreview();
-    const { contentEl } = this;
-
-    const closing = this.stateApplied ? this.closingState() : undefined;
-
-    this.searchLeaf?.detach();
-    this.fileLeaf?.detach();
-    this.searchEmbeddedView?.unload();
-    this.fileEmbeddedView?.unload();
-    contentEl.empty();
+    let closing: ClosingState | undefined;
+    for (const step of [
+      () => this.debouncedAutoPreview.cancel(),
+      () =>
+        this.searchInput?.removeEventListener(
+          "input",
+          this.clearPreviewOnInput,
+        ),
+      () => this.clearPreview(),
+      () => {
+        if (this.stateApplied) closing = this.closingState();
+      },
+      () => this.searchLeaf?.detach(),
+      () => this.searchEmbeddedView?.unload(),
+      () => this.contentEl.empty(),
+    ]) {
+      // One failing must not keep the rest, or the callback, from running.
+      try {
+        step();
+      } catch (error) {
+        this.reportFailure(error);
+      }
+    }
 
     // Last, because the callback removes the patches the detaching relies on.
     this.cb(closing);

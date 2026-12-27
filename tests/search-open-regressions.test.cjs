@@ -438,6 +438,21 @@ test('a search opened over another keeps the options changed in that one', async
   plugin.modal.close();
 });
 
+test('an error while the modal closes still puts Obsidian back and detaches the search', async () => {
+  const h = createHarness();
+  const { untouched } = patchableMethods(h);
+  const plugin = pluginIn(h);
+  const leaf = h.leafModule.nextLeaf;
+  plugin.initModal({ query: '' });
+  await h.clock.tick(0);
+  leaf.view.getState = () => { throw new Error('boom'); };
+  plugin.modal.close();
+  assert.equal(untouched(), true);
+  assert.equal(leaf.detached, true);
+  assert.equal(plugin.modal, undefined);
+  assert.equal(h.notices.length, 1, 'the user is told');
+});
+
 test('the last query is kept for 30 seconds after the latest search, not the first', async () => {
   const h = createHarness();
   patchableMethods(h);
