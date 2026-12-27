@@ -87,6 +87,20 @@ test('the preview always opens in reading mode, first open and reuse alike', asy
   for (const { options } of opened) assert.equal(options.state.mode, 'preview');
 });
 
+test('holding an arrow key previews only once it is released', async () => {
+  const h = createHarness();
+  const modal = new h.SearchOpenModal(() => {}, h.plugin, { query: 'needle' });
+  let previews = 0;
+  modal.autoPreviewFocusedItem = () => { previews++; };
+  for (let i = 0; i < 10; i++) {
+    modal.debouncedAutoPreview();
+    await h.clock.tick(50);
+  }
+  assert.equal(previews, 0);
+  await h.clock.tick(150);
+  assert.equal(previews, 1);
+});
+
 test('previewing an item cancels the preview an arrow key had scheduled', async () => {
   const h = createHarness();
   const modal = new h.SearchOpenModal(() => {}, h.plugin, { query: 'needle' });
@@ -401,6 +415,25 @@ test('Obsidian is patched only while a search is open', async () => {
   assert.equal(untouched(), false, 'patched while the modal is open');
   plugin.modal.close();
   assert.equal(untouched(), true, 'and put back as soon as it closes');
+});
+
+test('the last query is kept for 30 seconds after the latest search, not the first', async () => {
+  const h = createHarness();
+  patchableMethods(h);
+  const plugin = pluginIn(h);
+  const search = async () => {
+    h.leafModule.nextLeaf = h.makeLeaf();
+    plugin.initModal({ query: '' });
+    await h.clock.tick(0);
+    plugin.modal.close();
+  };
+  await search();
+  await h.clock.tick(20000);
+  await search();
+  await h.clock.tick(29000);
+  assert.equal(plugin.state.query, 'needle');
+  await h.clock.tick(1000);
+  assert.equal(plugin.state.query, '');
 });
 
 test('reopening a search swaps the patches instead of stacking them', async () => {

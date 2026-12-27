@@ -80,9 +80,14 @@ export class SearchOpenModal extends Modal {
   private closed = false;
   private readonly previews = new LatestQueue();
 
-  private debouncedAutoPreview = debounce(() => {
-    this.autoPreviewFocusedItem();
-  }, 150);
+  /** Restarts on every move, so holding an arrow key previews only the last row. */
+  private debouncedAutoPreview = debounce(
+    () => {
+      this.autoPreviewFocusedItem();
+    },
+    150,
+    true,
+  );
 
   /** Typing invalidates whatever preview is showing or pending. */
   private readonly clearPreviewOnInput = () => {

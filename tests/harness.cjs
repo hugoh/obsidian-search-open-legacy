@@ -152,13 +152,17 @@ function createHarness() {
       unload() { this.onunload?.(); this.refs.forEach((ref) => ref.off()); }
       registerEvent(ref) { this.refs.push(ref); }
     },
-    debounce(callback, delay) {
+    // Like Obsidian: a call while one is pending only restarts the timer with `resetTimer`.
+    debounce(callback, delay, resetTimer = false) {
       let timer;
+      let latest;
       const run = function (...args) {
+        latest = () => callback.apply(this, args);
+        if (timer !== undefined && !resetTimer) return;
         clock.clearTimeout(timer);
-        timer = clock.setTimeout(() => callback.apply(this, args), delay);
+        timer = clock.setTimeout(() => { timer = undefined; return latest(); }, delay);
       };
-      run.cancel = () => clock.clearTimeout(timer);
+      run.cancel = () => { clock.clearTimeout(timer); timer = undefined; };
       return run;
     },
     Keymap: {

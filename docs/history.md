@@ -225,6 +225,10 @@ Fixes made after the plugin was narrowed:
   does now (node tests, e2e).
 - Shift+Tab closed the preview but left focus on the page, so typing went nowhere.
   Whatever clears the preview now refocuses the search box (node test, e2e).
+- Obsidian's `debounce` does not restart its timer on a new call unless told to, so the
+  last query could be forgotten seconds after a second search, and a held arrow key
+  opened a preview every 150 ms. Both now restart, and the test stand-in for `debounce`,
+  which always restarted, behaves like Obsidian's (node tests).
 
 ## Tooling decisions
 

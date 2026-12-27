@@ -39,11 +39,15 @@ export default class SearchOpenPlugin extends Plugin {
 
   private lastCaret: Caret | undefined;
 
-  /** "With Last State" restores the last query only for this long. */
-  private forgetQuery = debounce(() => {
-    this.state = { ...this.state, query: "" };
-    this.lastCaret = undefined;
-  }, 30000);
+  /** "With Last State" restores the last query only for this long after a search. */
+  private forgetQuery = debounce(
+    () => {
+      this.state = { ...this.state, query: "" };
+      this.lastCaret = undefined;
+    },
+    30000,
+    true,
+  );
 
   async onload() {
     await this.loadSettings();
