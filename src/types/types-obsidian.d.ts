@@ -22,6 +22,8 @@ declare module "obsidian" {
     collapsible?: boolean;
     collapseEl?: HTMLElement;
     setCollapse(collapse: boolean): void;
+    /** The match rows of a file row. */
+    vChildren?: { children: SearchResultItem[] };
   }
 
   interface SearchResultDom {

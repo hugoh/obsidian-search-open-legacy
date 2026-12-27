@@ -739,6 +739,21 @@ describe("Search & Open modal", () => {
       expect(await browser.$(".search-open-modal").isExisting()).toBe(false);
     });
 
+    it("marks the match when a match line is clicked", async () => {
+      await click("Pineapple.md", ".search-result-file-match");
+      await previewing("Pineapple.md");
+      await browser.waitUntil(
+        () =>
+          browser.execute(() => {
+            const highlight = (
+              CSS as unknown as { highlights: Map<string, Iterable<Range>> }
+            ).highlights.get("search-open-match");
+            return Array.from(highlight ?? []).join() === "tropical";
+          }),
+        { timeoutMsg: "the clicked match was never marked" },
+      );
+    });
+
     it("keeps the preview when a file is collapsed with its arrow", async () => {
       await click("Cards.canvas", TITLE);
       await previewing("Cards.canvas");

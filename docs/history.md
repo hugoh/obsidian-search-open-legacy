@@ -229,6 +229,8 @@ Fixes made after the plugin was narrowed:
   last query could be forgotten seconds after a second search, and a held arrow key
   opened a preview every 150 ms. Both now restart, and the test stand-in for `debounce`,
   which always restarted, behaves like Obsidian's (node tests).
+- Clicking a match line previewed its file from the top with nothing marked, because
+  only file rows were looked up. It now previews that match (e2e).
 
 ## Tooling decisions
 

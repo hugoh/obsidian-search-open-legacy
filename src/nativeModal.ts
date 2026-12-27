@@ -454,8 +454,9 @@ export class SearchOpenModal extends Modal {
       const { dom } = this.searchView;
       for (const item of dom.resultDomLookup.values()) {
         if (!item.el.contains(row)) continue;
-        dom.setFocusedItem(item);
-        this.previewItem(item);
+        const match = item.vChildren?.children.find(({ el }) => el === row);
+        dom.setFocusedItem(match ?? item);
+        this.previewItem(match ?? item);
         this.focusSearchInput();
         break;
       }
