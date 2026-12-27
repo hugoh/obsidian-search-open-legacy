@@ -59,10 +59,11 @@ export interface PreviewState extends Record<string, unknown> {
 
 export class SearchOpenModal extends Modal {
   private readonly plugin: SearchOpenPlugin;
-  private searchEmbeddedView: EmbeddedView;
+  private searchEmbeddedView: EmbeddedView | undefined;
   private fileEmbeddedView: EmbeddedView | undefined;
 
-  private searchLeaf: WorkspaceLeaf;
+  /** Set by `build`, before anything but `onClose` can use it. */
+  private searchLeaf!: WorkspaceLeaf;
   private fileLeaf: WorkspaceLeaf | undefined;
 
   private cb: (closing?: ClosingState) => void;
@@ -74,8 +75,8 @@ export class SearchOpenModal extends Modal {
   private readonly previewedPaths = new Set<string>();
   private stateApplied = false;
 
-  private searchCtnEl: HTMLElement;
-  private fileEl: HTMLElement;
+  private searchCtnEl!: HTMLElement;
+  private fileEl: HTMLElement | undefined;
 
   private closed = false;
   private readonly previews = new LatestQueue();

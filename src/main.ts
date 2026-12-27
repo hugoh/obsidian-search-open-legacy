@@ -29,8 +29,8 @@ function combine(uninstalls: Uninstall[]): Uninstall {
 }
 
 export default class SearchOpenPlugin extends Plugin {
-  settings: SearchOpenSettings;
-  private state: SearchState;
+  settings: SearchOpenSettings = sanitizeSettings(undefined);
+  private state: SearchState = this.settings.searchViewState;
   private modal: SearchOpenModal | undefined;
 
   private applySettingsUpdate = debounce(async () => {
@@ -148,9 +148,12 @@ export default class SearchOpenPlugin extends Plugin {
           return next.apply(this, args);
         },
       pushUndoHistory(old) {
-        return function (leaf: WorkspaceLeaf, id: string, ...args: unknown[]) {
-          if (isEmbeddedLeaf(leaf)) return;
-          return old.call(this, leaf, id, ...args);
+        return function (
+          this: Workspace,
+          ...args: Parameters<Workspace["pushUndoHistory"]>
+        ) {
+          if (isEmbeddedLeaf(args[0])) return;
+          return old.apply(this, args);
         };
       },
     });
