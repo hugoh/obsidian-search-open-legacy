@@ -231,6 +231,9 @@ Fixes made after the plugin was narrowed:
   which always restarted, behaves like Obsidian's (node tests).
 - Clicking a match line previewed its file from the top with nothing marked, because
   only file rows were looked up. It now previews that match (e2e).
+- The match was looked for in a lower-cased copy of the text, and a letter that gets
+  longer in lower case (İ) shifted the mark or threw an error. It is now searched for in
+  the text itself, ignoring case (unit tests).
 
 ## Tooling decisions
 
