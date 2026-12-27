@@ -1,5 +1,5 @@
 import { browser, expect } from "@wdio/globals";
-import { afterEach, describe, it } from "mocha";
+import { afterEach, beforeEach, describe, it } from "mocha";
 import {
   closeModals,
   focusFirstResult,
@@ -639,6 +639,113 @@ describe("Search & Open modal", () => {
         { timeoutMsg: `the preview did not switch to ${path}` },
       );
     }
+  });
+
+  describe("clicking a result while previewing", () => {
+    const openTabs = () =>
+      browser.executeObsidian(({ app }) => {
+        const paths: (string | undefined)[] = [];
+        app.workspace.iterateRootLeaves((leaf) => {
+          paths.push(leaf.getViewState().state?.file as string | undefined);
+        });
+        return paths;
+      });
+
+    /** Clicks part of the row of the file at `path`, with a real mouse press. */
+    async function click(path: string, selector: string, alt = false) {
+      await browser.executeObsidian(
+        ({ app }, id, wanted, part) => {
+          const { dom } = app.plugins.plugins[id].modal.searchLeaf.view;
+          document
+            .querySelector("[data-e2e-target]")
+            ?.removeAttribute("data-e2e-target");
+          for (const [file, item] of dom.resultDomLookup) {
+            const el = item.el.querySelector(part);
+            el?.toggleAttribute("data-e2e-target", file.path === wanted);
+          }
+        },
+        PLUGIN_ID,
+        path,
+        selector,
+      );
+      const target = await browser.$("[data-e2e-target]").getElement();
+      const mouse = browser
+        .action("pointer")
+        .move({ origin: target })
+        .down()
+        .up();
+      if (!alt) return mouse.perform();
+      const altKey = "\uE00A"; // WebDriver's code for it
+      await browser.action("key").down(altKey).perform(true);
+      await mouse.perform(true);
+      await browser.action("key").up(altKey).perform();
+    }
+    const TITLE = ".tree-item-self";
+
+    const previewedPath = () =>
+      browser.executeObsidian(
+        ({ app }, id) =>
+          app.plugins.plugins[id].modal.fileLeaf?.view.file?.path,
+        PLUGIN_ID,
+      );
+
+    const previewing = (path: string) =>
+      browser.waitUntil(async () => (await previewedPath()) === path, {
+        timeoutMsg: `the preview did not switch to ${path}`,
+      });
+
+    // Finds one canvas and one note, with another note open behind the modal.
+    beforeEach(async () => {
+      await waitForPlugin();
+      await browser.executeObsidian(async ({ app }) => {
+        app.workspace.detachLeavesOfType("markdown");
+        app.workspace.detachLeavesOfType("canvas");
+        // Obsidian puts an empty tab in place of the last one it closed.
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        await app.workspace.openLinkText("Other", "", false);
+      });
+      await browser.waitUntil(
+        async () => (await openTabs()).includes("Other.md"),
+        { timeoutMsg: "Other.md never opened" },
+      );
+      await searchFor("zebramarker OR tropical");
+      await browser.waitUntil(
+        async () => (await browser.$$(TITLES)).length === 2,
+        { timeoutMsg: "the note and the canvas were not both found" },
+      );
+      await focusFirstResult();
+      await browser
+        .$(".search-open-modal .search-open-modal-file-ctn")
+        .waitForExist({ timeoutMsg: "no preview pane appeared" });
+    });
+
+    it("leaves the user's tab alone, whatever the preview shows", async () => {
+      const before = await openTabs();
+      expect(before).toContain("Other.md");
+      for (const path of ["Cards.canvas", "Pineapple.md", "Cards.canvas"]) {
+        await click(path, TITLE);
+        await previewing(path);
+        await browser.pause(300);
+        expect(await openTabs()).toEqual(before);
+      }
+    });
+
+    it("opens the file in the user's tab with Alt held", async () => {
+      await click("Pineapple.md", TITLE, true);
+      await browser.waitUntil(
+        async () => (await openTabs()).includes("Pineapple.md"),
+        { timeoutMsg: "Alt+click did not open the file" },
+      );
+      expect(await browser.$(".search-open-modal").isExisting()).toBe(false);
+    });
+
+    it("keeps the preview when a file is collapsed with its arrow", async () => {
+      await click("Cards.canvas", TITLE);
+      await previewing("Cards.canvas");
+      await click("Pineapple.md", ".tree-item-icon");
+      await browser.pause(400);
+      expect(await previewedPath()).toBe("Cards.canvas");
+    });
   });
 
   it("closes the preview on Shift+Tab and leaves no trace of it", async () => {

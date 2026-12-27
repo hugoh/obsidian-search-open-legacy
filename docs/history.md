@@ -215,6 +215,11 @@ Fixes made after the plugin was narrowed:
 - A canvas has no reading mode, so its preview was a live editor with the matched card
   selected, and Backspace there deleted the card from the file. The preview leaf now
   locks every canvas it opens (node test, e2e).
+- With a preview open, Obsidian's own click handler still opened the clicked result. It
+  only landed in the preview when that was the active leaf and showed Markdown;
+  otherwise it replaced the note in the user's tab, behind the modal. Those clicks are
+  now prevented before Obsidian sees them, and the collapse arrow no longer counts as a
+  click on its file (e2e).
 
 ## Tooling decisions
 

@@ -30,6 +30,16 @@ function focusWithoutSuggestions(inputEl: HTMLInputElement) {
   inputEl.removeEventListener("focus", swallow, { capture: true });
 }
 
+/** The result a click landed on, unless it hit one of the row's own buttons. */
+function clickedRow(e: MouseEvent): Element | undefined {
+  const hit = (e.target as Element | null)?.closest(
+    ".tree-item-icon, .search-result-hover-button, .search-result-file-match, .tree-item",
+  );
+  return hit?.matches(".search-result-file-match, .tree-item")
+    ? hit
+    : undefined;
+}
+
 /** Where the cursor and selection sat in the search box. */
 export interface Caret {
   start: number;
@@ -420,35 +430,32 @@ export class SearchOpenModal extends Modal {
 
   private initContent() {
     const { contentEl } = this;
+    // While a preview is open, a click on a result only previews it. Obsidian's
+    // own handler would open the file, in the user's tab if it picks that one;
+    // it skips a click that is already prevented, so get there first.
+    this.searchCtnEl.addEventListener(
+      "click",
+      (e) => {
+        if (this.fileLeaf && !e.altKey && clickedRow(e)) e.preventDefault();
+      },
+      { capture: true },
+    );
     contentEl.onclick = (e) => {
-      const resultElement = contentEl.getElementsByClassName(
-        "search-results-children",
-      )[0];
-      if (!resultElement || resultElement.children.length < 2) return;
-
-      const target = e.target as HTMLElement | null;
+      const row = clickedRow(e);
+      if (!row || !this.searchCtnEl.contains(row)) return;
 
       // Without a preview, or with Alt held, clicking a result opens it.
       if (e.altKey || !this.fileLeaf) {
-        const hit = target?.closest(
-          ".tree-item-icon, .search-result-hover-button, .tree-item",
-        );
-        if (hit?.matches(".tree-item-icon, .search-result-hover-button")) {
-          return;
-        }
-        if (hit) this.close();
+        this.close();
         return;
       }
 
       // Otherwise it previews the clicked result.
-      if (!target || !this.searchCtnEl.contains(target)) return;
-      const row = target.closest(".tree-item");
-      if (!row) return;
-      const view = this.searchLeaf.view as SearchView;
-      for (const [file, item] of view.dom.resultDomLookup) {
-        if (item.el !== row) continue;
-        view.dom.setFocusedItem(item);
-        void this.initFileView(file, undefined);
+      const { dom } = this.searchView;
+      for (const item of dom.resultDomLookup.values()) {
+        if (!item.el.contains(row)) continue;
+        dom.setFocusedItem(item);
+        this.previewItem(item);
         this.focusSearchInput();
         break;
       }
