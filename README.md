@@ -1,5 +1,8 @@
 # Search & Open
 
+> [!IMPORTANT]
+> This version is no longer updated. Search & Open has been rewritten from scratch, and lives on at [hugoh/obsidian-search-open](https://github.com/hugoh/obsidian-search-open).
+
 Search your vault with Obsidian's own search in a floating modal, then open the match you want. A preview pane lets you check a result before opening it.
 
 ![Search & Open: results on the left, a preview of the selected note on the right](media/screenshot.png)
